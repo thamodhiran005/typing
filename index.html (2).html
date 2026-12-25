@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Typing Invaders</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #05050f;
+    color: #fff;
+    font-family: 'Share Tech Mono', 'Courier New', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  canvas#stars {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  }
+
+  /* ── SCREENS ── */
+  .screen {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 22px; z-index: 10;
+  }
+  .screen.hidden { display: none; }
+
+  .title-alien { font-size: 72px; animation: float 3s ease-in-out infinite; }
+  .game-title {
+    font-size: clamp(32px, 8vw, 52px);
+    font-weight: 900; letter-spacing: 8px;
+    color: #ff4466;
+    text-shadow: 0 0 20px #ff4466, 0 0 40px #ff4466;
+    animation: glow 2s infinite;
+    text-align: center;
+    line-height: 1.2;
+  }
+  .subtitle {
+    color: #888; font-size: 13px; letter-spacing: 2px;
+    text-align: center; line-height: 2.2;
+  }
+  .hi-badge { color: #ffdd00; font-size: 15px; letter-spacing: 3px; }
+  .new-hs { color: #ffdd00; font-size: 16px; letter-spacing: 3px; }
+
+  .btn {
+    font-family: inherit; font-size: 16px; font-weight: 700;
+    letter-spacing: 3px; cursor: pointer;
+    padding: 14px 36px; border-radius: 6px; border: none;
+    background: #ff4466; color: #fff;
+    box-shadow: 0 0 20px #ff446666;
+    transition: transform .1s, box-shadow .1s;
+  }
+  .btn:hover { transform: scale(1.05); box-shadow: 0 0 30px #ff4466aa; }
+  .btn.outline {
+    background: transparent;
+    border: 2px solid #ff4466;
+    color: #ff4466;
+    box-shadow: none;
+  }
+  .btn.green { background: #aaff00; color: #000; box-shadow: 0 0 20px #aaff0066; }
+  .btn.green-outline { background: transparent; border: 2px solid #aaff00; color: #aaff00; }
+
+  .btn-row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+
+  /* ── GAME UI ── */
+  #game-wrap { display: flex; flex-direction: column; align-items: center; width: 100%; z-index: 5; }
+  #game-wrap.hidden { display: none; }
+
+  #hud {
+    display: flex; gap: 24px; align-items: center; flex-wrap: wrap;
+    padding: 10px 24px;
+    background: rgba(0,0,0,.6);
+    border-bottom: 1px solid #ff446633;
+    width: 100%;
+  }
+  .hud-item { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .hud-label { font-size: 9px; color: #555; letter-spacing: 2px; }
+  .hud-value { font-size: 18px; color: #fff; font-weight: 700; }
+  #combo-hud { color: #ffdd00; }
+  #combo-hud .hud-value { font-size: 22px; }
+
+  #canvas-wrap {
+    position: relative;
+    width: min(700px, 100vw);
+    height: min(500px, 60vh);
+    margin: 8px auto;
+    overflow: hidden;
+    border-radius: 8px;
+    border: 1px solid #ff446622;
+    background: radial-gradient(ellipse at 50% 100%, #0a0a2a 0%, #05050f 70%);
+    flex-shrink: 0;
+  }
+  #canvas-wrap.shake { animation: shake .35s ease; }
+
+  #ground {
+    position: absolute; bottom: 50px; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #ff4466, transparent);
+    opacity: .5;
+  }
+  #cannon {
+    position: absolute; bottom: 8px; left: 50%;
+    transform: translateX(-50%) rotate(90deg);
+    font-size: 32px;
+    filter: drop-shadow(0 0 8px #44aaff);
+  }
+  #wave-msg {
+    position: absolute; top: 40%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 26px; font-weight: 900;
+    color: #ffdd00; letter-spacing: 4px; text-align: center;
+    text-shadow: 0 0 20px #ffdd00;
+    animation: pulse .5s infinite alternate;
+    z-index: 20; pointer-events: none;
+    display: none;
+  }
+
+  .invader {
+    position: absolute;
+    display: flex; flex-direction: column; align-items: center;
+    width: 120px;
+    transition: top .05s linear;
+  }
+  .inv-bar-bg { width: 100%; height: 3px; background: #333; border-radius: 2px; margin-bottom: 3px; }
+  .inv-bar    { height: 100%; border-radius: 2px; transition: width .1s; }
+  .inv-alien  { font-size: 26px; line-height: 1; }
+  .inv-word   {
+    font-size: 13px; letter-spacing: 1px;
+    background: rgba(0,0,0,.7);
+    padding: 2px 5px; border-radius: 3px;
+    margin-top: 2px; white-space: nowrap;
+  }
+  .inv-word .done   { }
+  .inv-word .remain { color: #888; }
+  .invader.active   { filter: drop-shadow(0 0 8px var(--col)); }
+  .invader.active .inv-alien { filter: brightness(1.5); }
+
+  .particle {
+    position: absolute; border-radius: 50%;
+    pointer-events: none;
+  }
+
+  #input-row {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 4px; width: 100%; padding: 0 16px; margin-top: 6px;
+  }
+  #input-wrap {
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(255,255,255,.05);
+    border: 2px solid #ff446666;
+    border-radius: 8px; padding: 8px 16px;
+    width: min(700px, 100%);
+    box-shadow: 0 0 20px #ff446622;
+  }
+  #type-input {
+    flex: 1; background: transparent; border: none; outline: none;
+    font-family: inherit; font-size: 16px; color: #fff;
+    letter-spacing: 2px; caret-color: #ff4466;
+  }
+  #esc-hint { font-size: 10px; color: #444; letter-spacing: 2px; }
+  #hi-fixed {
+    position: fixed; bottom: 8px; right: 12px;
+    font-size: 11px; color: #444; letter-spacing: 2px; z-index: 20;
+  }
+
+  /* ── ANIMATIONS ── */
+  @keyframes float    { 0%,100%{transform:translateY(0)}  50%{transform:translateY(-12px)} }
+  @keyframes glow     { 0%,100%{text-shadow:0 0 20px #ff4466,0 0 40px #ff4466} 50%{text-shadow:0 0 40px #ff9900,0 0 80px #ff9900} }
+  @keyframes pulse    { from{opacity:.6} to{opacity:1} }
+  @keyframes shake    {
+    0%  {transform:translate(0)}
+    20% {transform:translate(-6px,3px)}
+    40% {transform:translate(6px,-3px)}
+    60% {transform:translate(-4px,2px)}
+    80% {transform:translate(4px,-2px)}
+    100%{transform:translate(0)}
+  }
+  @keyframes pop { 0%{transform:scale(0.5);opacity:1} 100%{transform:scale(1.6);opacity:0} }
+</style>
+</head>
+<body>
+
+<canvas id="stars"></canvas>
+
+<!-- MENU -->
+<div class="screen" id="screen-menu">
+  <div class="title-alien">👾</div>
+  <div class="game-title">TYPING<br>INVADERS</div>
+  <div class="subtitle">
+    TYPE THE WORDS TO DESTROY INVADERS<br>
+    DON'T LET THEM REACH THE BOTTOM<br>
+    <span style="color:#ff9900">COMBOS MULTIPLY YOUR SCORE!</span>
+  </div>
+  <div class="hi-badge" id="menu-hi" style="display:none"></div>
+  <button class="btn" onclick="startGame()">▶  LAUNCH MISSION</button>
+  <div style="color:#555;font-size:11px;letter-spacing:2px">10 WAVES • 4 DIFFICULTY LEVELS</div>
+</div>
+
+<!-- GAME OVER -->
+<div class="screen hidden" id="screen-gameover">
+  <div style="font-size:64px">💥</div>
+  <div style="font-size:38px;font-weight:900;color:#ff4466;letter-spacing:6px">GAME OVER</div>
+  <div style="font-size:22px;letter-spacing:3px">SCORE: <span id="go-score" style="color:#ff9900"></span></div>
+  <div class="new-hs hidden" id="go-newhs">✨ NEW HIGH SCORE!</div>
+  <div class="btn-row">
+    <button class="btn" onclick="startGame()">↺  RETRY</button>
+    <button class="btn outline" onclick="showMenu()">⌂  MENU</button>
+  </div>
+</div>
+
+<!-- WIN -->
+<div class="screen hidden" id="screen-win">
+  <div style="font-size:64px">🏆</div>
+  <div style="font-size:36px;font-weight:900;color:#aaff00;letter-spacing:4px;text-align:center">GALAXY SAVED!</div>
+  <div style="font-size:22px;letter-spacing:3px">SCORE: <span id="win-score" style="color:#ff9900"></span></div>
+  <div class="new-hs hidden" id="win-newhs">✨ NEW HIGH SCORE!</div>
+  <div class="btn-row">
+    <button class="btn green" onclick="startGame()">↺  PLAY AGAIN</button>
+    <button class="btn green-outline" onclick="showMenu()">⌂  MENU</button>
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="game-wrap" class="hidden">
+  <div id="hud">
+    <div class="hud-item"><div class="hud-label">SCORE</div><div class="hud-value" id="h-score">0</div></div>
+    <div class="hud-item"><div class="hud-label">WAVE</div><div class="hud-value" id="h-wave">1</div></div>
+    <div class="hud-item"><div class="hud-label">LEVEL</div><div class="hud-value" id="h-level">1</div></div>
+    <div class="hud-item"><div class="hud-label">LIVES</div><div class="hud-value" id="h-lives">❤️❤️❤️</div></div>
+    <div class="hud-item hidden" id="combo-hud"><div class="hud-label">COMBO</div><div class="hud-value" id="h-combo">x1</div></div>
+  </div>
+
+  <div id="canvas-wrap">
+    <div id="ground"></div>
+    <div id="cannon">🚀</div>
+    <div id="wave-msg"></div>
+  </div>
+
+  <div id="input-row">
+    <div id="input-wrap">
+      <span style="font-size:20px">⌨️</span>
+      <input id="type-input" autocomplete="off" autocorrect="off"
+             autocapitalize="off" spellcheck="false"
+             placeholder="Type to shoot invaders..." />
+    </div>
+    <div id="esc-hint">ESC to cancel target</div>
+  </div>
+</div>
+
+<div id="hi-fixed"></div>
+
+<script>
+// ── WORD BANKS ──────────────────────────────────────────────────────────────
+const WORDS = {
+  1: ["cat","dog","run","fun","big","red","hot","sun","map","cup","zip","hat","log","bus","top","fix","gem","nap","web","fox","bat","key","fly","row","pit","dig","saw","new","old","far"],
+  2: ["space","laser","alien","blast","typed","score","level","stars","craft","quest","swift","cyber","pilot","storm","flame","rover","quick","pulse","pixel","radar","turbo","forge","nexus","vault","probe"],
+  3: ["invader","mission","quantum","captain","destroy","console","command","warfare","starship","blaster","circuit","keyboard","skillful","terminal","fragment","asteroid","barricade","navigator","protocol"],
+  4: ["extraterrestrial","electromagnetic","incomprehensible","multidimensional","cryptographic","bombardment","annihilate","sophisticated","interceptor","hyperspeed","decryption","configuration","disintegrate"],
+};
+const COLORS  = ["#ff4466","#ff9900","#aaff00","#00ffcc","#44aaff","#cc44ff","#ff66aa"];
+const ALIENS  = ["👾","🛸","👽","🤖","💀","🔥","⚡"];
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+let score=0, lives=3, level=1, wave=1, combo=0;
+let invaders=[], particles=[];
+let activeId=null, uidSeq=0;
+let waveCount=0, waveSize=8;
+let lastSpawn=0, spawnInterval=3500;
+let raf=null, lastTs=0;
+let highScore = parseInt(localStorage.getItem("ti_hs")||"0");
+
+// ── DOM SHORTCUTS ────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const cw  = () => $("canvas-wrap");
+const inp = () => $("type-input");
+
+// ── STAR BACKGROUND ─────────────────────────────────────────────────────────
+(function initStars(){
+  const c = $("stars"), ctx = c.getContext("2d");
+  const stars = Array.from({length:90},()=>({
+    x:Math.random(), y:Math.random(),
+    r:Math.random()*1.5+.4, a:Math.random()*.7+.2,
+    d:Math.random()*3000+1000
+  }));
+  function draw(ts){
+    c.width=innerWidth; c.height=innerHeight;
+    ctx.clearRect(0,0,c.width,c.height);
+    stars.forEach(s=>{
+      const a = s.a * (0.5 + 0.5*Math.sin(ts/s.d));
+      ctx.beginPath();
+      ctx.arc(s.x*c.width, s.y*c.height, s.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+
+// ── SCREENS ─────────────────────────────────────────────────────────────────
+function showMenu(){
+  cancelAnimationFrame(raf);
+  ["screen-menu","screen-gameover","screen-win","game-wrap"].forEach(id=>{
+    $(id).classList.add("hidden");
+  });
+  const mhi = $("menu-hi");
+  if(highScore>0){ mhi.textContent=`HI-SCORE: ${highScore}`; mhi.style.display=""; }
+  $("screen-menu").classList.remove("hidden");
+  $("hi-fixed").textContent = highScore ? `HI: ${highScore}` : "";
+}
+
+function showGameOver(){
+  cancelAnimationFrame(raf);
+  $("game-wrap").classList.add("hidden");
+  $("go-score").textContent = score;
+  $("go-newhs").classList.toggle("hidden", score < highScore);
+  $("screen-gameover").classList.remove("hidden");
+}
+
+function showWin(){
+  cancelAnimationFrame(raf);
+  $("game-wrap").classList.add("hidden");
+  $("win-score").textContent = score;
+  $("win-newhs").classList.toggle("hidden", score < highScore);
+  $("screen-win").classList.remove("hidden");
+}
+
+// ── GAME START ───────────────────────────────────────────────────────────────
+function startGame(){
+  ["screen-menu","screen-gameover","screen-win"].forEach(id=>$(id).classList.add("hidden"));
+
+  // clear canvas
+  document.querySelectorAll(".invader,.particle").forEach(el=>el.remove());
+  invaders=[]; particles=[];
+  score=0; lives=3; level=1; wave=1; combo=0; activeId=null; uidSeq=0;
+  waveCount=0; waveSize=8; lastSpawn=0; spawnInterval=3500; lastTs=0;
+
+  updateHUD();
+  $("game-wrap").classList.remove("hidden");
+  inp().value="";
+  inp().focus();
+
+  raf = requestAnimationFrame(gameLoop);
+}
+
+// ── GAME LOOP ────────────────────────────────────────────────────────────────
+function gameLoop(ts){
+  const dt = lastTs ? ts - lastTs : 16;
+  lastTs = ts;
+  const wrap = cw();
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+
+  // Spawn
+  if(ts - lastSpawn > spawnInterval && waveCount < waveSize){
+    spawnInvader(W);
+    waveCount++;
+    lastSpawn = ts;
+    spawnInterval = Math.max(700, 3500 - level*320);
+  }
+
+  // Move & check ground
+  let livesLost = false;
+  for(let i=invaders.length-1; i>=0; i--){
+    const inv = invaders[i];
+    inv.y += inv.speed * (dt/16);
+    if(inv.y > H - 60){
+      explode(inv.x+50, H-60, inv.color);
+      inv.el.remove();
+      invaders.splice(i,1);
+      lives--;
+      livesLost = true;
+      if(inv.id === activeId){ activeId=null; inp().value=""; }
+    } else {
+      inv.el.style.top = inv.y + "px";
+    }
+  }
+
+  if(livesLost){
+    combo = 0;
+    updateHUD();
+    wrap.classList.add("shake");
+    setTimeout(()=>wrap.classList.remove("shake"), 400);
+    if(lives <= 0){ setTimeout(showGameOver, 300); return; }
+  }
+
+  // Tick particles
+  for(let i=particles.length-1; i>=0; i--){
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+    if(p.life <= 0){ p.el.remove(); particles.splice(i,1); }
+    else { p.el.style.left=p.x+"px"; p.el.style.top=p.y+"px"; p.el.style.opacity=p.life; }
+  }
+
+  // Wave complete?
+  if(invaders.length===0 && waveCount>=waveSize){
+    wave++; waveCount=0; waveSize=8+wave*2;
+    level = Math.min(4, Math.floor((wave-1)/3)+1);
+    spawnInterval = Math.max(700, 3500 - level*320);
+    showWaveMsg(`WAVE ${wave} — LEVEL ${level}`);
+    updateHUD();
+    if(wave > 10){ setTimeout(showWin, 800); return; }
+  }
+
+  raf = requestAnimationFrame(gameLoop);
+}
+
+// ── SPAWN ────────────────────────────────────────────────────────────────────
+function spawnInvader(W){
+  const wordList = WORDS[Math.min(level,4)];
+  const word  = wordList[Math.floor(Math.random()*wordList.length)];
+  const color = COLORS[Math.floor(Math.random()*COLORS.length)];
+  const alien = ALIENS[Math.floor(Math.random()*ALIENS.length)];
+  const id    = uidSeq++;
+  const x     = Math.random()*(W-130)+5;
+  const speed = 0.28 + level*0.11 + Math.random()*0.28;
+
+  // DOM
+  const el = document.createElement("div");
+  el.className = "invader";
+  el.dataset.id = id;
+  el.style.cssText = `left:${x}px;top:-65px;--col:${color}`;
+
+  el.innerHTML = `
+    <div class="inv-bar-bg"><div class="inv-bar" style="width:100%;background:${color}"></div></div>
+    <div class="inv-alien">${alien}</div>
+    <div class="inv-word">
+      <span class="done" style="color:${color};text-shadow:0 0 6px ${color}"></span><span class="remain">${word}</span>
+    </div>`;
+
+  cw().appendChild(el);
+
+  invaders.push({ id, word, typed:"", x, y:-65, speed, color, el });
+}
+
+// ── EXPLODE ──────────────────────────────────────────────────────────────────
+function explode(cx,cy,color){
+  const wrap = cw();
+  for(let i=0;i<12;i++){
+    const p = { x:cx, y:cy, vx:(Math.random()-.5)*5, vy:(Math.random()-.5)*5, life:1 };
+    const el = document.createElement("div");
+    const sz = 4+Math.random()*6;
+    el.className="particle";
+    el.style.cssText=`left:${p.x}px;top:${p.y}px;width:${sz}px;height:${sz}px;background:${color}`;
+    wrap.appendChild(el);
+    p.el = el;
+    particles.push(p);
+  }
+}
+
+// ── TYPING ───────────────────────────────────────────────────────────────────
+inp().addEventListener("input", e=>{
+  const val = e.target.value.toLowerCase().replace(/[^a-z]/g,"");
+  e.target.value = val;
+
+  if(!val){ activeId=null; return; }
+
+  // Find target
+  let target = invaders.find(inv=>inv.id===activeId && inv.word.startsWith(val));
+  if(!target) target = invaders.find(inv=>inv.word.startsWith(val));
+  if(!target){ activeId=null; return; }
+
+  // Switch active
+  if(activeId !== target.id){
+    if(activeId !== null){
+      const old = invaders.find(i=>i.id===activeId);
+      if(old) old.el.classList.remove("active");
+    }
+    activeId = target.id;
+    target.el.classList.add("active");
+  }
+
+  target.typed = val;
+  // Update word display
+  const doneEl   = target.el.querySelector(".done");
+  const remainEl = target.el.querySelector(".remain");
+  doneEl.textContent   = val;
+  remainEl.textContent = target.word.slice(val.length);
+  // Update bar
+  const bar = target.el.querySelector(".inv-bar");
+  bar.style.width = ((1 - val.length/target.word.length)*100)+"%";
+
+  // Complete?
+  if(val === target.word){
+    combo++;
+    const pts = target.word.length * 10 * combo;
+    score += pts;
+    if(score > highScore){ highScore=score; localStorage.setItem("ti_hs",score); $("hi-fixed").textContent=`HI: ${score}`; }
+    explode(target.x+50, target.y+30, target.color);
+    target.el.remove();
+    invaders = invaders.filter(i=>i.id!==target.id);
+    activeId = null;
+    inp().value="";
+    updateHUD();
+
+    // Score popup
+    scorePopup(target.x+50, target.y+10, `+${pts}${combo>1?" x"+combo:""}`, target.color);
+  }
+});
+
+inp().addEventListener("keydown", e=>{
+  if(e.key==="Escape"){
+    inp().value="";
+    if(activeId!==null){
+      const old = invaders.find(i=>i.id===activeId);
+      if(old){ old.el.classList.remove("active"); old.typed=""; old.el.querySelector(".done").textContent=""; old.el.querySelector(".remain").textContent=old.word; old.el.querySelector(".inv-bar").style.width="100%"; }
+      activeId=null;
+    }
+    combo=0; updateHUD();
+  }
+});
+
+// ── SCORE POPUP ──────────────────────────────────────────────────────────────
+function scorePopup(x,y,text,color){
+  const el = document.createElement("div");
+  el.style.cssText=`position:absolute;left:${x}px;top:${y}px;font-size:16px;font-weight:900;color:${color};text-shadow:0 0 8px ${color};pointer-events:none;z-index:30;animation:pop .6s ease forwards;`;
+  el.textContent=text;
+  cw().appendChild(el);
+  setTimeout(()=>el.remove(),650);
+}
+
+// ── WAVE MSG ─────────────────────────────────────────────────────────────────
+function showWaveMsg(txt){
+  const el = $("wave-msg");
+  el.textContent=txt; el.style.display="block";
+  setTimeout(()=>{ el.style.display="none"; },2000);
+}
+
+// ── HUD ──────────────────────────────────────────────────────────────────────
+function updateHUD(){
+  $("h-score").textContent = score;
+  $("h-wave").textContent  = wave;
+  $("h-level").textContent = level;
+  $("h-lives").textContent = Array.from({length:3},(_,i)=>i<lives?"❤️":"🖤").join("");
+  if(combo>1){
+    $("combo-hud").classList.remove("hidden");
+    $("h-combo").textContent="x"+combo;
+  } else {
+    $("combo-hud").classList.add("hidden");
+  }
+  $("hi-fixed").textContent = highScore ? `HI: ${highScore}` : "";
+}
+
+// ── INIT ─────────────────────────────────────────────────────────────────────
+showMenu();
+</script>
+</body>
+</html>
